@@ -185,7 +185,7 @@ td.pg{font-family:var(--mono)}
   <section class="panel" id="tablepanel">
     <div class="summary" style="margin-bottom:8px">
       <h2 id="striptitle">左右頁對照</h2>
-      <span class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="exword">匯出 Word</button><button type="button" class="ghost" id="exxls">匯出 Excel</button><button type="button" class="ghost" id="copy">複製到 Excel</button></span>
+      <span class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="exword">匯出 Word</button></span>
     </div>
     <p class="note" id="stripnote"></p>
     <div class="strips" id="strips"></div>
@@ -324,7 +324,7 @@ function plan(N,P,small){
 
 var $=function(id){return document.getElementById(id)};
 function val(name){var e=document.querySelector('input[name='+name+']:checked');return e?e.value:null}
-var lastText='';
+var lastDoc=null;
 
 var HEAD={0:'h0',90:'h90',180:'h180',270:'h270'};
 function sheetHTML(g,off,N,C,label,tag,land,ar){
@@ -356,10 +356,8 @@ function render(){
     (blank>0?'<span class="note">　其中補 '+blank+' 頁空白（排在書末）</span>':'<span class="note">　剛好整台，不補空白</span>')+
     '</div><div class="chips">'+chips+'</div>';
 
-  var off=0,html='',strips='',txt=[];
+  var off=0,html='',strips='',docTabs='';
   var name=($('jobname').value||'').replace(/[\t\r\n]+/g,' ').trim();
-  if(name)txt.push('印件名稱\t'+name);
-  txt.push('總頁數\t'+N);txt.push('翻頁方式\t'+(bind==='west'?'西翻（左翻）齊頭':'中翻（右翻）齊尾'));txt.push('每台頁數\t'+P);txt.push('');
   sizes.forEach(function(s,i){
     var r=layout(s,bind,align),first=off+1;
     html+='<section class="panel sig"><div class="sig-head"><h2>第 '+(i+1)+' 台（'+s+' 頁）</h2><span class="range">第 '+first+'–'+(off+s)+' 頁'+(off+s>N?'，含空白':'')+'</span></div><div class="sheets">'+
@@ -367,7 +365,7 @@ function render(){
       sheetHTML(r.back,off,N,r.C,'反面','左右翻面',r.rot===90||r.rot===270,(s===12||s===24)?((r.rot===90||r.rot===270)?'20/21':'21/20'):'')+'</div></section>';
     var fs=frontSet(r);
     strips+=stripRow(i,s,off,N,bind,fs);
-    txt.push(tsvRows(i,s,off,N,bind,fs));
+    docTabs+=docTable(i,s,off,N,bind,fs,r);
     off+=s;
   });
   $('sigs').innerHTML=html;
@@ -376,7 +374,7 @@ function render(){
   $('strips').innerHTML=strips;
   $('stripnote').textContent=bind==='west'?'西翻：從右頁開始、左頁結束':'中翻：從左頁開始、右頁結束';
   $('striptitle').textContent=(bind==='west'?'西翻':'中翻')+'左右頁對照'+(name?'：'+name:'');
-  lastText=txt.join('\n');
+  lastDoc={tabs:docTabs,bind:bind,N:N,P:P,name:name};
   renderFold(P,bind);
   try{localStorage.setItem('imp-state',JSON.stringify({N:N,P:P,bind:bind,align:align,small:small,name:name}))}catch(e){}
 }
@@ -405,16 +403,6 @@ function stripRow(i,s,off,N,bind,fs){
     h+='<div class="slot">'+one(sl[0],'l',false)+one(sl[1],'r',sl[0]<=0)+'</div>';
   });
   return h+'</div>';
-}
-function tsvRows(i,s,off,N,bind,fs){
-  var cells=[];
-  slotsFor(s,bind).forEach(function(sl,k){
-    if(k)cells.push(null);
-    sl.forEach(function(p){if(p>0)cells.push(p)});
-  });
-  var r1=['第'+(i+1)+'台'].concat(cells.map(function(p){return p===null?'':(off+p>N?'空白':String(off+p))}));
-  var r2=['面'].concat(cells.map(function(p){return p===null?'':(fs[p]?'正':'反')}));
-  return r1.join('\t')+'\n'+r2.join('\t')+'\n';
 }
 
 /* ---- 摺法圖示 ---- */
@@ -500,41 +488,53 @@ function restore(){
 }
 
 function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-function exportHTML(kind){
-  var L=lastText.split('\n'),head=[],tabs='',i,j;
-  for(i=0;i<L.length;i++){
-    var c=L[i].split('\t');
-    if(/^第\d+台$/.test(c[0])){
-      var f=(L[i+1]||'').split('\t'),t='<p style="margin:14pt 0 4pt"><b>'+esc(c[0])+'</b></p><table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;text-align:center;font-size:12pt"><tr>';
-      for(j=1;j<c.length;j++)t+=c[j]===''?'<td style="border:none;width:14pt">&nbsp;</td>':'<td style="min-width:32pt;'+(f[j]==='正'?'background:#d9d9d9':'')+(c[j]==='空白'?';border-style:dashed;color:#555':'')+'">'+esc(c[j])+'</td>';
-      t+='</tr><tr>';
-      for(j=1;j<c.length;j++)t+=c[j]===''?'<td style="border:none">&nbsp;</td>':'<td style="font-size:9pt;color:#444;'+(f[j]==='正'?'background:#d9d9d9':'')+'">'+esc(f[j])+'</td>';
-      tabs+=t+'</tr></table>';i++;
-    }else if(c[0]!==''){head.push(c.join('：'))}
+/* Word 用的左右頁對照表：和畫面同樣的版面（正面灰、反面白、首尾頁橘框、台號） */
+function docTable(i,s,off,N,bind,fs){
+  var sl=slotsFor(s,bind),ncell=sl.length*2,cw=Math.min(32,Math.floor((700-(sl.length-1)*6)/ncell)),
+      ph=(s===12||s===24)?.95:1.33,hh=Math.round(cw*ph),fz=cw>=26?9:7;
+  var capS=bind==='west'?'右頁開始':'左頁開始',capE=bind==='west'?'左頁結束':'右頁結束';
+  var r1='',r2='',r3='',k,m,p,x,gp,bl,edge,side,st,cap,hasCap=(i===0);
+  for(k=0;k<sl.length;k++){
+    if(k){var sp='<td style="width:6pt;border:none">&nbsp;</td>';r1+=sp;r2+=sp;r3+=sp}
+    for(m=0;m<2;m++){
+      p=sl[k][m];side=m===0?'left':'right';
+      if(p===-1){
+        var lb='<td rowspan="'+(hasCap?3:2)+'" style="width:'+cw+'pt;border:none;font-size:9pt;font-weight:bold;text-align:center;vertical-align:middle">第'+(i+1)+'台</td>';
+        r1+=lb;continue;
+      }
+      if(!p){r1+='<td style="width:'+cw+'pt;border:none">&nbsp;</td>';r2+='<td style="border:none"></td>';r3+='<td style="border:none"></td>';continue}
+      gp=off+p;bl=gp>N;edge=(p===1||p===s);
+      st='width:'+cw+'pt;height:'+hh+'pt;background:'+(fs[p]?'#d3d8de':'#ffffff')+';border:'+(edge?'2pt solid #d9480f':'1pt '+(bl?'dashed':'solid')+' #17212b');
+      r1+='<td style="'+st+'">&nbsp;</td>';
+      r2+='<td style="border:none;font-size:'+fz+'pt;text-align:'+side+';'+(edge?'color:#d9480f;font-weight:bold':(bl?'color:#666':''))+'">'+(bl?'空白':gp)+'</td>';
+      cap=i===0&&p===1?capS:(i===0&&p===s?capE:'');
+      r3+='<td style="border:none;font-size:7pt;font-weight:bold;color:#d9480f;text-align:'+side+';white-space:nowrap">'+cap+'</td>';
+    }
   }
-  var nm=($('jobname').value||'').trim();
-  var note=document.getElementById('stripnote').textContent;
-  var ns=kind==='xls'?' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"':' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"';
-  return '<html'+ns+'><head><meta charset="utf-8"><title>落版左右頁對照</title><style>@page{size:A4 landscape;margin:1.5cm}body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;font-size:11pt}td{mso-number-format:"\\@"}</style></head><body>'+
-    '<h2>'+esc(nm||'落版左右頁對照')+'</h2><p>'+head.map(esc).join('　｜　')+'</p><p>'+esc(note)+'（灰色＝正面、白色＝反面）</p>'+tabs+'</body></html>';
+  /* 標籤欄的 rowspan 會佔掉所在列，因此標籤格只放在第一列，其餘列不重複 */
+  return '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 12pt 0"><tr>'+r1+'</tr><tr>'+r2+'</tr>'+(hasCap?'<tr>'+r3+'</tr>':'')+'</table>';
 }
-function saveDoc(kind){
-  var ext=kind==='xls'?'xls':'doc',mime=kind==='xls'?'application/vnd.ms-excel':'application/msword';
-  var nm=($('jobname').value||'').trim().replace(/[^\w\u4e00-\u9fff \-]/g,'')||'落版左右頁對照';
+function exportHTML(){
+  var d=lastDoc,nm=d.name;
+  var ttl=(d.bind==='west'?'西翻':'中翻')+'左右頁對照';
+  var note=d.bind==='west'?'西翻：從右頁開始、左頁結束':'中翻：從左頁開始、右頁結束';
+  var info='總頁數 '+d.N+'　｜　每台 '+d.P+' 頁　｜　'+(d.bind==='west'?'西翻（左翻）齊頭':'中翻（右翻）齊尾');
+  var lg='<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:6pt"><tr><td style="width:18pt;height:12pt;background:#d3d8de;border:1pt solid #17212b">&nbsp;</td><td style="font-size:9pt;padding:0 12pt 0 4pt">灰色＝正面</td><td style="width:18pt;height:12pt;border:1pt solid #17212b">&nbsp;</td><td style="font-size:9pt;padding-left:4pt">白色＝反面</td></tr></table>';
+  return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>'+esc(ttl)+'</title><style>@page{size:A4 landscape;margin:1.5cm}body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;font-size:11pt}</style></head><body>'+
+    '<h2 style="margin:0 0 4pt">'+esc(ttl+(nm?'：'+nm:''))+'</h2><p style="margin:0 0 2pt;font-size:9pt;color:#444">'+esc(info)+'</p><p style="margin:0 0 10pt;font-size:9pt;color:#444">'+esc(note)+'</p>'+d.tabs+lg+'</body></html>';
+}
+function saveDoc(){
+  var t=new Date(),ds=t.getFullYear()+('0'+(t.getMonth()+1)).slice(-2)+('0'+t.getDate()).slice(-2);
+  var nm=($('jobname').value||'').trim().replace(/[\\\/:*?"<>|\r\n\t]/g,'').slice(0,40);
+  var fn=(nm?nm+'_':'')+'落版左右頁對照_'+ds+'.doc';
   try{
-    var b=new Blob(['\ufeff'+exportHTML(kind)],{type:mime+';charset=utf-8'}),a=document.createElement('a');
-    a.href=URL.createObjectURL(b);a.download=nm+(nm==='落版左右頁對照'?'':'_落版左右頁對照')+'.'+ext;document.body.appendChild(a);a.click();
+    var b=new Blob(['\ufeff'+exportHTML()],{type:'application/msword;charset=utf-8'}),a=document.createElement('a');
+    a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();
     setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
-    $('copystate').textContent='已匯出 '+a.download+'（在下載資料夾，用 '+(kind==='xls'?'Excel':'Word')+' 開啟）。';
-  }catch(e){$('copystate').textContent='這個環境無法下載檔案，請改用「複製到 Excel」。'}
+    $('copystate').textContent='已匯出 '+fn+'（在下載資料夾，用 Word 開啟）。';
+  }catch(e){$('copystate').textContent='這個環境無法下載檔案，請改用網頁版（安裝後的 App 或瀏覽器）匯出。'}
 }
-$('exword').addEventListener('click',function(){saveDoc('doc')});
-$('exxls').addEventListener('click',function(){saveDoc('xls')});
-$('copy').addEventListener('click',function(){
-  var done=function(){$('copystate').textContent='已複製。到 Excel 儲存格貼上即可，會自動分欄。'};
-  var fail=function(){$('copystate').textContent='瀏覽器不允許自動複製，請直接選取表格文字。'};
-  try{navigator.clipboard.writeText(lastText).then(done,fail)}catch(e){fail()}
-});
+$('exword').addEventListener('click',saveDoc);
 document.querySelectorAll('input,select').forEach(function(e){e.addEventListener('input',render);e.addEventListener('change',render)});
 restore();render();
 })();
