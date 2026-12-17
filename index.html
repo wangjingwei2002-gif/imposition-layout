@@ -365,7 +365,7 @@ function render(){
       sheetHTML(r.back,off,N,r.C,'反面','左右翻面',r.rot===90||r.rot===270,(s===12||s===24)?((r.rot===90||r.rot===270)?'20/21':'21/20'):'')+'</div></section>';
     var fs=frontSet(r);
     strips+=stripRow(i,s,off,N,bind,fs);
-    docTabs+=docTable(i,s,off,N,bind,fs,r);
+    docTabs+=docTable(i,s,off,N,bind,fs,P>16?700:500);
     off+=s;
   });
   $('sigs').innerHTML=html;
@@ -374,7 +374,7 @@ function render(){
   $('strips').innerHTML=strips;
   $('stripnote').textContent=bind==='west'?'西翻：從右頁開始、左頁結束':'中翻：從左頁開始、右頁結束';
   $('striptitle').textContent=(bind==='west'?'西翻':'中翻')+'左右頁對照'+(name?'：'+name:'');
-  lastDoc={tabs:docTabs,bind:bind,N:N,P:P,name:name};
+  lastDoc={land:P>16,tabs:docTabs,bind:bind,N:N,P:P,name:name};
   renderFold(P,bind);
   try{localStorage.setItem('imp-state',JSON.stringify({N:N,P:P,bind:bind,align:align,small:small,name:name}))}catch(e){}
 }
@@ -489,8 +489,8 @@ function restore(){
 
 function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 /* Word 用的左右頁對照表：和畫面同樣的版面（正面灰、反面白、首尾頁橘框、台號） */
-function docTable(i,s,off,N,bind,fs){
-  var sl=slotsFor(s,bind),ncell=sl.length*2,cw=Math.min(32,Math.floor((700-(sl.length-1)*6)/ncell)),
+function docTable(i,s,off,N,bind,fs,W){
+  var sl=slotsFor(s,bind),ncell=sl.length*2,cw=Math.min(32,Math.floor((W-(sl.length-1)*6)/ncell)),
       ph=(s===12||s===24)?.95:1.33,hh=Math.round(cw*ph),fz=cw>=26?9:7;
   var capS=bind==='west'?'右頁開始':'左頁開始',capE=bind==='west'?'左頁結束':'右頁結束';
   var r1='',r2='',r3='',k,m,p,x,gp,bl,edge,side,st,cap,hasCap=(i===0);
@@ -520,7 +520,7 @@ function exportHTML(){
   var note=d.bind==='west'?'西翻：從右頁開始、左頁結束':'中翻：從左頁開始、右頁結束';
   var info='總頁數 '+d.N+'　｜　每台 '+d.P+' 頁　｜　'+(d.bind==='west'?'西翻（左翻）齊頭':'中翻（右翻）齊尾');
   var lg='<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:6pt"><tr><td style="width:18pt;height:12pt;background:#d3d8de;border:1pt solid #17212b">&nbsp;</td><td style="font-size:9pt;padding:0 12pt 0 4pt">灰色＝正面</td><td style="width:18pt;height:12pt;border:1pt solid #17212b">&nbsp;</td><td style="font-size:9pt;padding-left:4pt">白色＝反面</td></tr></table>';
-  return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>'+esc(ttl)+'</title><style>@page{size:A4 landscape;margin:1.5cm}body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;font-size:11pt}</style></head><body>'+
+  return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>'+esc(ttl)+'</title><style>@page{size:A4 '+(d.land?'landscape':'portrait')+';margin:1.5cm}body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;font-size:11pt}</style></head><body>'+
     '<h2 style="margin:0 0 4pt">'+esc(ttl+(nm?'：'+nm:''))+'</h2><p style="margin:0 0 2pt;font-size:9pt;color:#444">'+esc(info)+'</p><p style="margin:0 0 10pt;font-size:9pt;color:#444">'+esc(note)+'</p>'+d.tabs+lg+'</body></html>';
 }
 function saveDoc(){
